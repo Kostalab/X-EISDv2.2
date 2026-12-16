@@ -1,0 +1,381 @@
+diff --git a/src/idpconfgen/cli_build.py b/src/idpconfgen/cli_build.py
+index 19fecfe..b4a1dcc 100644
+--- a/src/idpconfgen/cli_build.py
++++ b/src/idpconfgen/cli_build.py
+@@ -393,9 +393,9 @@ def parse_CSSS(path2csss):
+ 
+     Parameters
+     ----------
+-    path2csss : string
++    path2csss : string or dict
+         Path to where the csss_[ID].json file is containing ss_regexes and
+-        their respective probabilities.
++        their respective probabilities, or an already loaded CSSS dictionary.
+ 
+     Returns
+     -------
+@@ -410,7 +410,7 @@ def parse_CSSS(path2csss):
+     """
+     # this function was originally done by @menoliu
+     # @joaomcteixeira gave it a touch
+-    csss_dict = read_dict_from_json(path2csss)
++    csss_dict = path2csss if isinstance(path2csss, dict) else read_dict_from_json(path2csss)
+     all_dssps = set()
+ 
+     # we can use this implementation because dictionaries are sorted by default
+diff --git a/src/idpconfgen/cli_ldrs.py b/src/idpconfgen/cli_ldrs.py
+index a210977..03554f6 100644
+--- a/src/idpconfgen/cli_ldrs.py
++++ b/src/idpconfgen/cli_ldrs.py
+@@ -4,16 +4,14 @@ Client for filling in the tails of folded proteins with IDRs.
+ Build from a database of torsion angles and secondary structure
+ information. Database is as created by `idpconfgen torsions` CLI.
+ 
+-Future Ideas
+-------------
+-- Implement CSSS on IDR tails/fragments.
+-
+ USAGE:
+     $ idpconfgen ldrs -db torsions.json -seq sequence.fasta -fld folded.pdb
+ """
+ import argparse
++import math
+ import os
+ import shutil
++from copy import deepcopy
+ from functools import partial
+ from glob import glob
+ from itertools import cycle, product
+@@ -24,7 +22,11 @@ from time import time
+ import numpy as np
+ 
+ from idpconfgen import Path, log
+-from idpconfgen.cli_build import gen_PDB_from_conformer, get_adjacent_angles
++from idpconfgen.cli_build import (
++    gen_PDB_from_conformer,
++    get_adjacent_angles,
++    parse_CSSS,
++    )
+ from idpconfgen.components.bgeo_strategies import (
+     add_bgeo_strategy_arg,
+     bgeo_error_msg,
+@@ -76,6 +78,7 @@ from idpconfgen.ldrs_helper import (
+     )
+ from idpconfgen.libs import libcli
+ from idpconfgen.libs.libbuild import (
++    build_regex_substitutions,
+     create_sidechains_masks_per_residue,
+     get_cycle_bond_type,
+     get_cycle_distances_backbone,
+@@ -96,7 +99,11 @@ from idpconfgen.libs.libcalc import (
+     )
+ from idpconfgen.libs.libfilter import aligndb
+ from idpconfgen.libs.libhigherlevel import bgeo_reduce
+-from idpconfgen.libs.libio import make_folder_or_cwd, read_dictionary_from_disk
++from idpconfgen.libs.libio import (
++    make_folder_or_cwd,
++    read_dict_from_json,
++    read_dictionary_from_disk,
++    )
+ from idpconfgen.libs.libmultichain import process_multichain_pdb
+ from idpconfgen.libs.libmulticore import pool_function
+ from idpconfgen.libs.libparse import (
+@@ -262,6 +269,18 @@ libcli.add_argument_dany(ap)
+ libcli.add_argument_duser(ap)
+ #########################################
+ 
++ap.add_argument(
++    '-csss',
++    '--custom-sampling',
++    help=(
++        'Input .JSON file for probabilistic secondary structure sampling '
++        'at one-based full-sequence positions. A flat CSSS dictionary '
++        'applies to identical chains; distinct chains need a dictionary '
++        'keyed by chain ID. Requires --dloop-off.'
++        ),
++    default=None,
++    )
++
+ ap.add_argument(
+     '-fld',
+     '--folded-structure',
+@@ -401,6 +420,123 @@ class EnergyLogSaver:
+ ENERGYLOGSAVER = EnergyLogSaver()
+ 
+ 
++def prepare_csss_for_chains(path2csss, input_seq):
++    """Read and validate full-sequence CSSS probabilities per chain."""
++    raw_csss = read_dict_from_json(path2csss)
++    if not raw_csss:
++        raise ValueError('CSSS input cannot be empty.')
++
++    if all(str(key).isdigit() for key in raw_csss):
++        if len(set(input_seq.values())) != 1:
++            raise ValueError(
++                'A flat CSSS dictionary requires identical chain sequences. '
++                'Provide a dictionary keyed by chain ID instead.'
++                )
++        raw_chains = {chain: raw_csss for chain in input_seq}
++    else:
++        if set(raw_csss) != set(input_seq):
++            raise ValueError(
++                'Chain-keyed CSSS must contain exactly the FASTA chain IDs.'
++                )
++        raw_chains = raw_csss
++
++    csss_chains = {}
++    all_dssps = set()
++    valid = set(dssp_ss_keys.valid) | {'X'}
++    for chain, sequence in input_seq.items():
++        positions = raw_chains[chain]
++        if not isinstance(positions, dict) or not positions:
++            raise ValueError(f'CSSS for chain {chain} must be a nonempty dictionary.')  # noqa: E501
++        for position, probabilities in positions.items():
++            if not str(position).isdigit() or not 1 <= int(position) <= len(sequence):  # noqa: E501
++                raise ValueError(f'Invalid CSSS position {position!r} for chain {chain}.')  # noqa: E501
++            if not isinstance(probabilities, dict) or not probabilities:
++                raise ValueError(f'Missing CSSS probabilities at {chain}:{position}.')  # noqa: E501
++            if any(
++                    not isinstance(code, str) or not code or not set(code) <= valid
++                    for code in probabilities
++                    ):
++                raise ValueError(f'Invalid CSSS class at {chain}:{position}.')
++            values = list(probabilities.values())
++            if any(
++                    not isinstance(value, (int, float))
++                    or not math.isfinite(value)
++                    or value < 0
++                    for value in values
++                    ) or sum(values) <= 0:
++                raise ValueError(f'Invalid CSSS weights at {chain}:{position}.')
++        normalized, codes = parse_CSSS(deepcopy(positions))
++        csss_chains[chain] = normalized
++        all_dssps.update(codes)
++
++    return csss_chains, all_dssps
++
++
++def local_csss_for_disorder(csss, lower, upper, start, stop):
++    """Map full-sequence CSSS onto an IDR plus its unrestrained anchors."""
++    local = {}
++    all_valid_ss_codes = ''.join(dssp_ss_keys.valid)
++    for index in range(start, stop):
++        position = str(index + 1)
++        if lower <= index < upper:
++            if position not in csss:
++                raise ValueError(f'CSSS is missing disordered residue {position}.')
++            local[str(index - start + 1)] = {
++                all_valid_ss_codes if code == 'X' else code: probability
++                for code, probability in csss[position].items()
++                }
++        else:
++            local[str(index - start + 1)] = {all_valid_ss_codes: 1.0}
++    return local
++
++
++def check_csss_fragments(sequence, csss, slice_dict, residue_tolerance):
++    """Fail before building if a requested class lacks a matching monomer."""
++    all_valid_ss_codes = ''.join(dssp_ss_keys.valid)
++    for index, residue in enumerate(sequence):
++        key = build_regex_substitutions(residue, residue_tolerance or {})
++        if index + 1 < len(sequence) and sequence[index + 1] == 'P':
++            key += '_P'
++        available = slice_dict.get(1, {}).get(key, {})
++        for code, probability in csss[str(index + 1)].items():
++            database_code = all_valid_ss_codes if code == 'X' else code
++            if probability > 0 and not available.get(database_code):
++                raise ValueError(
++                    f'No database fragment for CSSS class {code!r} at '
++                    f'local residue {index + 1} ({residue}).'
++                    )
++
++
++def match_csss_chains(fld_chainseq, input_seq):
++    """Prefer explicit chain IDs over sequence-similarity matching for CSSS."""
++    if len(set(input_seq.values())) == 1:
++        return fld_chainseq
++    if set(fld_chainseq) != set(input_seq):
++        raise ValueError(
++            'Distinct-chain CSSS requires FASTA chain IDs matching the '
++            'folded template chain IDs.'
++            )
++    keys = list(input_seq)
++    for chain, (folded_seq, _index, chain_arr) in fld_chainseq.items():
++        if folded_seq not in input_seq[chain]:
++            raise ValueError(
++                f'Folded sequence for chain {chain} does not match its FASTA.'
++                )
++        fld_chainseq[chain] = (folded_seq, keys.index(chain), chain_arr)
++    return fld_chainseq
++
++
++def check_csss_sequence_alignment(fld_chainseq, input_seq):
++    """Require an unambiguous folded-core location in every full chain."""
++    sequences = list(input_seq.values())
++    for chain, (folded_seq, match_index, _chain_arr) in fld_chainseq.items():
++        if sequences[match_index].count(folded_seq) != 1:
++            raise ValueError(
++                f'Folded sequence for chain {chain} must occur exactly '
++                'once in its full FASTA sequence.'
++                )
++
++
+ def main(
+         input_seq,
+         database,
+@@ -414,6 +550,7 @@ def main(
+         dhelix=False,
+         duser=False,
+         dany=False,
++        custom_sampling=None,
+         func=None,
+         forcefield=FFDEFAULT,
+         bgeo_strategy=bgeo_strategies_default,
+@@ -452,12 +589,12 @@ def main(
+     # ensuring some parameters do not overlap
+     dloop = not dloop_off
+     any_def_loops = any((dloop, dhelix, dstrand))
+-    non_overlapping_parameters = (any_def_loops, dany, duser)
++    non_overlapping_parameters = (any_def_loops, dany, duser, bool(custom_sampling))  # noqa: E501
+     _sum = sum(map(bool, non_overlapping_parameters))
+ 
+     if _sum > 1:
+         emsg = (
+-            'Note (dloop, dstrand, dhelix), dany, and duser '
++            'Note (dloop, dstrand, dhelix), dany, duser, and CSSS '
+             'are mutually exclusive.'
+             )
+         raise ValueError(emsg)
+@@ -488,6 +625,15 @@ def main(
+         log.info(S(f'input sequence: {input_seq}'))
+         # convert input_seq to a dict because that's how we will process
+         input_seq = {"A": input_seq}
++
++    if custom_sampling:
++        csss_chains, csss_codes = prepare_csss_for_chains(
++            custom_sampling,
++            input_seq,
++            )
++    else:
++        csss_chains = None
++        csss_codes = set()
+     
+     # Calculates how many conformers are built per core
+     if nconfs < ncores:
+@@ -519,7 +665,7 @@ def main(
+     # 1) Sampling loops and/or helix and/or strands, where the found fragments
+     #    are all of the same secondary structure
+     # 2) sample "any". Disregards any secondary structure annotated
+-    # 3) custom sample given by the user (CURRENTLY NOT IN LDRS)
++    # 3) custom sample given by the user
+     # 4) advanced sampling
+     #
+     # The following if/else block creates the needed variables according to each
+@@ -529,6 +675,16 @@ def main(
+         # will sample the database disregarding the SS annotation
+         dssp_regexes = [all_valid_ss_codes]
+ 
++    elif custom_sampling:
++        dssp_regexes = sorted(csss_codes)
++        # Folded anchor residues added to each IDR are not NMR-restrained.
++        if 'X' not in dssp_regexes:
++            dssp_regexes.append('X')
++        dssp_regexes = [
++            all_valid_ss_codes if code == 'X' else code
++            for code in dssp_regexes
++            ]
++
+     elif any((dloop, dhelix, dstrand)):
+         dssp_regexes = []
+         if dloop:
+@@ -601,6 +757,8 @@ def main(
+             fld_struc_data = fld_struc.data_array
+         
+         fld_chainseq = process_multichain_pdb(fld_struc_data, input_seq)
++        if csss_chains:
++            fld_chainseq = match_csss_chains(fld_chainseq, input_seq)
+         for chain in fld_chainseq:
+             match_index = fld_chainseq[chain][1]
+             seq_id = list(input_seq)[match_index]
+@@ -609,12 +767,16 @@ def main(
+         chain = list(unique_chains)[0]
+         fld_chainseq = {chain: (fld_fasta, 0, fld_struc.data_array)}
+ 
++    if csss_chains:
++        check_csss_sequence_alignment(fld_chainseq, input_seq)
++
+     DISORDER_BOUNDS = {}
+     DISORDER_CASES = {}
+     for chain in fld_chainseq:
+         log.info(f"Building IDRs onto chain {chain}")
+         fld_fasta = fld_chainseq[chain][0]
+         in_seq = list(input_seq.values())[fld_chainseq[chain][1]]
++        seq_id = list(input_seq)[fld_chainseq[chain][1]]
+         chain_arr = fld_chainseq[chain][2]
+         temp_dir = TEMP_DIRNAME + f"chain{chain}/"
+         
+@@ -634,6 +796,7 @@ def main(
+                 disordered_res.append(i)
+ 
+         DISORDER_SEQS = []
++        csss_multi_dict = []
+         try:
+             DISORDER_BOUNDS[chain] = consecutive_grouper(disordered_res)
+         except IndexError:
+@@ -652,16 +815,25 @@ def main(
+             # Different than what we tell user due to internal processing for
+             # disordered bits (need 2 extra residues at the beginning or end)
+             if lower == 0:
++                start, stop = lower, upper + 2
+                 dis_seq = in_seq[lower: upper + 2]
+                 DISORDER_CASES[chain].append(disorder_cases[0])
+             elif upper == len(in_seq):
++                start, stop = lower - 2, upper
+                 dis_seq = in_seq[lower - 2: upper]
+                 DISORDER_CASES[chain].append(disorder_cases[2])
+             else:
++                start, stop = lower - 2, upper + 2
+                 dis_seq = in_seq[lower - 2: upper + 2]
+                 DISORDER_CASES[chain].append(disorder_cases[1])
+ 
+             DISORDER_SEQS.append(dis_seq)
++            if csss_chains:
++                csss_multi_dict.append(local_csss_for_disorder(
++                    csss_chains[seq_id], lower, upper, start, stop,
++                    ))
++            else:
++                csss_multi_dict.append(None)
+ 
+         log.info(S('done'))
+ 
+@@ -722,6 +894,7 @@ def main(
+             SLICEDICT_XMERS.append(prepare_slice_dict(
+                 primary,
+                 seq,
++                csss=bool(csss_multi_dict[i]),
+                 dssp_regexes=dssp_regexes,
+                 secondary=secondary,
+                 mers_size=xmer_probs_tmp.sizes,
+@@ -730,6 +903,13 @@ def main(
+                 ))
+ 
+             remove_empty_keys(SLICEDICT_XMERS[i])
++            if csss_multi_dict[i]:
++                check_csss_fragments(
++                    seq,
++                    csss_multi_dict[i],
++                    SLICEDICT_XMERS[i],
++                    residue_tolerance,
++                    )
+             # updates user defined fragment sizes and probabilities to the
+             # ones actually observed
+             _ = compress_xmer_to_key(xmer_probs_tmp, sorted(SLICEDICT_XMERS[i].keys()))  # noqa: E501
+@@ -742,7 +922,7 @@ def main(
+                 ANGLES,
+                 bgeo_strategy,
+                 SLICEDICT_XMERS[i],
+-                csss=None,
++                csss=csss_multi_dict[i],
+                 residue_tolerance=residue_tolerance,
+                 ))
+ 

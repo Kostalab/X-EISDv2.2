@@ -1,0 +1,31 @@
+{
+  "protein": "Protein X",
+  "output": "results/protein_x",
+  "generator": {
+    "command": "ldrs",
+    "sequence": "inputs/sequence.fasta",
+    "database": "inputs/torsion_database.json",
+    "folded_structure": "inputs/folded_core.pdb",
+    "count": 10000,
+    "args": ["-n", "4", "-rs", "0"]
+  },
+  "ensemble_sizes": [1, 2, 3, 4, 5, 6, 12, 24],
+  "search": {"epochs": 10000, "exchanges": 10000, "seed": 0, "ncores": 4},
+  "branches": [
+    {
+      "name": "Pepsi_SAXS",
+      "label": "Pepsi-SAXS",
+      "data": "inputs/experiment",
+      "saxs_backend": "pepsi",
+      "score_args": ["--saxs-amplitude-mode", "ls-aligned"],
+      "search_args": ["-m", "max"]
+    },
+    {
+      "name": "CRYSOL",
+      "data": "inputs/experiment",
+      "saxs_backend": "crysol",
+      "score_args": ["--saxs-amplitude-mode", "ls-aligned"],
+      "search_args": ["-m", "max"]
+    }
+  ]
+}
