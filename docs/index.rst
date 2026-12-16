@@ -8,9 +8,12 @@ Contents
    readme
    installation
    usage
+   methods
    workflow
+   sasbdb
    residuals
    covariance
+   validation
    contributing
    changelog
    AUTHORS

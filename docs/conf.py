@@ -42,10 +42,10 @@ if os.getenv('SPELLCHECK'):
 
 source_suffix = '.rst'
 master_doc = 'index'
-project = 'X-EISDv2'
+project = 'X-EISDv2.2'
 year = '2022'
 author = 'Zi Hao Liu'
-copyright = '{0}, {1}'.format(year, author)
+copyright = '2022, The Regents of the University of California'
 version = release = '2.2.3'
 
 pygments_style = 'trac'

@@ -5,9 +5,26 @@ Changelog
 Unreleased
 ------------------------------------------------------------
 
-* Read SASBDB SAXS curves directly, accept explicit experimental q units,
-  and check calculated q coverage before scoring. Match precomputed SAXS
-  and chemical shifts to the selected PDB basenames in score and optimize.
+* Read SASBDB three-column SAXS files, including comment headers and known
+  ATSAS metadata, without rewriting the experiment.
+* Add explicit ``--saxs-q-units`` for native score and optimize and
+  ``experiments.saxs.q_units`` for covariance configurations. Convert inverse
+  nanometers to inverse ångströms in memory. Record the declared input unit
+  and retain the original experimental rows and precision.
+* Fail when experimental q points exceed the calculated grid. Native modes
+  can reproduce historical linear extrapolation through an explicit option.
+* Match precomputed SAXS and chemical shifts to the selected PDB basenames
+  in native score and optimize. Reject missing or ambiguous identities.
+* Document reference-system benchmarks and distinguish public-file software
+  checks from scientific validation.
+
+2.2.3
+------------------------------------------------------------
+
+* Prepare the stable release with a reproducible synthetic workflow, branch
+  documentation, automated tests, and academic citation metadata. Correct the
+  distribution metadata to reflect the existing Regents license.
+
 * Build score and optimize help without importing scientific libraries.
   Load SPyCi-PDB calculators only for the requested live back-calculations.
 * Add a JSON-configured workflow for an IDPConformerGenerator pool,

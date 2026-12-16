@@ -1,8 +1,7 @@
 Usage
 =====
 
-This page describes the practical command-line workflow for the local
-``X-EISDv2.2`` code in this workspace.
+This page documents the input formats and commands for X-EISDv2.2.
 
 Optional ``--residual-plots`` on score/optimize writes final-ensemble SAXS
 residuals in experimental q order, with distribution and dependence checks.
@@ -50,6 +49,18 @@ For SAXS, a common local workflow is:
 #. rename or copy it into the data directory as ``bc_*.saxs``
 #. run ``xeisd optimize`` or ``xeisd score`` directly on that folder
 
+For experimental SAXS, use ``index,value,error`` CSV or a
+three-column SASBDB curve. Declare input q in inverse nanometers with
+``--saxs-q-units nm``. Calculated q arrays and scoring cutoffs use inverse
+ångströms. Precomputed SAXS and CS predictions are matched to supplied
+PDBs by basename. See the `SASBDB guide <sasbdb.rst>`__.
+
+Use experimentally reported uncertainties in the same units as each
+observable. Chemical shifts and their uncertainties are in ppm, J couplings
+and RDCs are in Hz, and geometric distances and hydrodynamic radii are
+in ångströms. See ``components/parser.py`` for columns supported by each
+CSV or NMR-STAR adapter.
+
 Chemical-shift pH and equivalent chains
 ========================================
 
@@ -67,7 +78,7 @@ The chemical-shift controls are shared by ``xeisd optimize`` and
     It fails explicitly if fewer than two matching predictions are available.
 
 The selected chain mode also aligns precomputed ``bc_*.cs`` JSON. For an
-equivalent pH 4 homodimer, use::
+equivalent homodimer measured at pH 4, use::
 
     xeisd score \
         -df /path/to/condition_matched_data \
