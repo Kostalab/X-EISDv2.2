@@ -1,5 +1,6 @@
 """Input alignment, provenance and shared optional covariance workflows."""
 import csv
+import hashlib
 import json
 from decimal import Decimal
 from pathlib import Path
@@ -13,19 +14,38 @@ from xeisd.components.covariance import (
     experimental_covariance, has_offdiagonal,
     sha256_file, write_json,
     )
-from xeisd.components.helper import align_cs_predictions
-from xeisd.components.parser import Stack
+from xeisd.components.helper import align_cs_predictions, read_prediction_json
+from xeisd.components.parser import Stack, iter_saxs_rows
 from xeisd.components.scorers import (
     calc_gamma, calc_opt_params, calc_score, fit_saxs_amplitude,
     saxs_profile_score,
     )
 
 
-def read_experiment(path):
-    """Parse immutable custom CSV with independently checked float64 tokens."""
+def read_experiment(path, saxs_q_units=None):
+    """Parse immutable experimental inputs with checked float64 tokens."""
     path = Path(path).resolve()
-    lines = path.read_bytes().splitlines(keepends=True)
-    decoded = [line.decode('utf-8').rstrip('\r\n') for line in lines]
+    payload = path.read_bytes()
+    if saxs_q_units is not None:
+        from xeisd.components.saxs_residuals import experimental_provenance
+
+        decoded = payload.decode('utf-8-sig').splitlines()
+        records = list(iter_saxs_rows(decoded, path, saxs_q_units))
+        frame = pd.DataFrame(
+            [values for _, _, values in records], columns=('index', 'value', 'error'),
+            )
+        frame.attrs['saxs_observation_ids'] = [
+            tokens[0] if saxs_q_units == 'angstrom' else f'{tokens[0]} nm^-1'
+            for _, tokens, _ in records
+            ]
+        source = experimental_provenance(
+            path, frame['index'], frame['value'], frame['error'], q_units=saxs_q_units,
+            )
+        if source['sha256'] != hashlib.sha256(payload).hexdigest():
+            raise ValueError(f'Experimental source changed while reading {path}.')
+        source['row_rule'] = 'all source SAXS data rows; no experimental output copy'
+        return frame, source
+    decoded = payload.decode('utf-8').splitlines()
     reader = csv.DictReader(decoded)
     rows = list(reader)
     if not rows or not {'index', 'value', 'error'}.issubset(reader.fieldnames):
@@ -83,7 +103,8 @@ class CovarianceDataset:
         for module, spec in self.config['experiments'].items():
             if module not in ('saxs', 'cs'):
                 raise ValueError(f'Covariance adapter is not implemented for {module}.')
-            frame, source = read_experiment(self.path(spec['experiment']))
+            q_units = spec.get('q_units', 'angstrom') if module == 'saxs' else None
+            frame, source = read_experiment(self.path(spec['experiment']), q_units)
             self.sources[module] = source
             profile_path = self.path(spec['profiles'])
             if profile_path.suffix.lower() == '.npz':
@@ -95,7 +116,7 @@ class CovarianceDataset:
                     if module == 'saxs':
                         q = archive['q' if 'q' in keys else 'q_A_inv']
             else:
-                raw = json.loads(profile_path.read_text())
+                raw = read_prediction_json(profile_path)
                 names = [name for name in raw if name != 'format']
                 if module == 'saxs':
                     names = [name for name in names if isinstance(raw[name], list)]
@@ -178,7 +199,7 @@ class CovarianceDataset:
     @staticmethod
     def observation_ids(module, frame):
         if module == 'saxs':
-            return np.array(frame['index'].astype(str).tolist(), dtype=str)
+            return np.array(frame.attrs['saxs_observation_ids'], dtype=str)
         return np.array([
             f'{row.resnum}:{row.atomname}:{row.index}'
             for row in frame.itertuples(index=False)
@@ -351,7 +372,8 @@ def score_candidates(dataset, candidates, models, amplitude='fixed', output=None
             block['values'], block['errors'], dataset.sources['saxs']['source'],
             residual_label or dataset.config.get('label'),
             dict(residual_settings or {}, backend=dataset.config.get('backend'),
-                 condition=dataset.config.get('label'), search_objective='sum of module scores'),
+                 condition=dataset.config.get('label'), search_objective='sum of module scores',
+                 saxs_q_units=block['spec'].get('q_units', 'angstrom')),
             )
         merged = dataset.merged(candidates, 'saxs')
         for index, candidate in enumerate(candidates):

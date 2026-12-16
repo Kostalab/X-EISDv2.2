@@ -1357,6 +1357,8 @@ def main(
         reweight=False,
         reweight_values=None,
         func=None,
+        saxs_q_units='angstrom',
+        saxs_allow_extrapolation=False,
         ):
     """
     Process and score ensembles.
@@ -1390,7 +1392,7 @@ def main(
 
     saxs_pointwise_correction : str, optional
         Apply (``on``) or omit (``off``) the X-EISD SAXS nuisance correction.
-        Disabling it is supported only with ``ls-aligned``.
+        Both amplitude modes support either setting.
 
     rg : float, optional
         Radius of gyration used for optional SAXS qRg filtering.
@@ -1551,6 +1553,7 @@ def main(
         return
 
     # Processes PDB files if given
+    pdb_names = None
     _istarfile = False
     if pdb_files:
         log.info(T('Reading conformer ensemble paths'))
@@ -1564,6 +1567,9 @@ def main(
         
         nconfs = len(pdbs2operate)
         pdbs2operate = os_sorted(pdbs2operate)
+        pdb_names = [Path(path).name for path in pdbs2operate]
+        if len(pdb_names) != len(set(pdb_names)):
+            raise ValueError('Input PDB basenames must be unique.')
         s = Structure(pdbs2operate[0])
         s.build()
         nres = len(s.residues)
@@ -1587,7 +1593,8 @@ def main(
     log.info(T('Parsing experimental and back-calculated files'))
     exp_data, _parse_errs = parse_data(
         filenames[parse_mode_exp],
-        mode=parse_mode_exp
+        mode=parse_mode_exp,
+        saxs_q_units=saxs_q_units,
         )
     if _parse_errs:
         for e in _parse_errs:
@@ -1653,6 +1660,7 @@ def main(
                 stack.mu,
                 stack.data.values,
                 scale_factor=saxs_scale_factor,
+                allow_extrapolation=saxs_allow_extrapolation,
                 )
             backend_stacks[backend] = stack
             log.info(S('done'))
@@ -1680,6 +1688,8 @@ def main(
             residual_source=filenames[parse_mode_exp][saxs_name],
             residual_settings={'backends': list(SAXS_BACKENDS),
                                'profile_scale': saxs_scale_factor, 'dmax': saxs_dmax,
+                               'saxs_q_units': saxs_q_units,
+                               'saxs_allow_extrapolation': saxs_allow_extrapolation,
                                'qmax_filter': saxs_qmax, 'qrg_filter': saxs_qrg_max},
             )
         if _istarfile:
@@ -1708,12 +1718,14 @@ def main(
         back_data[saxs_name] = parse_saxs_json_to_stack(
             filenames[parse_mode_back][saxs_name],
             bc_errors[saxs_name],
+            pdb_names=pdb_names or None,
             )
         back_data[saxs_name].data, back_data[saxs_name].mu = interpolate_saxs_profiles(
             exp_indices,
             back_data[saxs_name].mu,
             back_data[saxs_name].data.values,
             scale_factor=saxs_scale_factor,
+            allow_extrapolation=saxs_allow_extrapolation,
             )
 
     # Checks if back-calculated CS data contains more atom names than exp.
@@ -1723,6 +1735,7 @@ def main(
             filenames[parse_mode_back][cs_name],
             exp_data[cs_name].data,
             chain_mode=cs_chain_mode,
+            pdb_names=pdb_names or None,
             )
     
     # END-----CHECKS SPECIFIC MODULES-------
@@ -1758,6 +1771,7 @@ def main(
                     new_back_data[saxs_name].mu,
                     new_back_data[saxs_name].data.values,
                     scale_factor=saxs_scale_factor,
+                    allow_extrapolation=saxs_allow_extrapolation,
                     )
             
             if back_data:
@@ -1856,6 +1870,8 @@ def main(
             f'{os.path.splitext(str(output))[0]}_residuals', exp_data, back_data,
             filenames[parse_mode_exp][saxs_name], nres, saxs_dmax, residual_label,
             {'backend': saxs_backend, 'profile_scale': saxs_scale_factor,
+             'saxs_q_units': saxs_q_units,
+             'saxs_allow_extrapolation': saxs_allow_extrapolation,
              'dmax': saxs_dmax, 'qmax_filter': saxs_qmax, 'qrg_filter': saxs_qrg_max},
             )
         residual_names = [os.path.basename(path) for path in pdbs2operate] if pdb_files else None

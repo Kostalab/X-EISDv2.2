@@ -197,6 +197,7 @@ libcli.add_argument_pepsi_dro_percent(ap)
 libcli.add_argument_pepsi_bulk_sld(ap)
 libcli.add_argument_pepsi_ncoeff(ap)
 libcli.add_argument_pepsi_esmodel(ap)
+libcli.add_argument_saxs_q_units(ap)
 libcli.add_argument_saxs_qmax(ap)
 libcli.add_argument_saxs_dmax(ap)
 

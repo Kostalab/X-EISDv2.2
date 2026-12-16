@@ -3,12 +3,12 @@
 Use the original observation order and the exact scoring profile. Neither
 experimental errors nor residuals are rescaled to obtain a normal histogram.
 """
-import csv
 import hashlib
 import json
 import re
 import shutil
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -37,7 +37,7 @@ def check_residual_output(output):
         raise FileExistsError(f'Refusing to overwrite residual reports in {output}')
 
 
-def experimental_provenance(source, q, values, errors):
+def experimental_provenance(source, q, values, errors, q_units='angstrom'):
     """Verify selected numeric values against immutable, exact source lines.
 
     This writes metadata only, never a replacement experimental input. Source
@@ -46,22 +46,15 @@ def experimental_provenance(source, q, values, errors):
     source = Path(source).resolve()
     payload = source.read_bytes()
     lines = payload.decode('utf-8-sig').splitlines()
-    reader = csv.reader(lines)
-    header = next(reader)
-    columns = [item.strip() for item in header]
-    from xeisd.components.parser import is_saxs_beamline_header
-    beamline = is_saxs_beamline_header(lines[0].split())
-    positions = [0, 1, 2] if beamline else [columns.index(key) for key in ('index', 'value', 'error')]
+    from xeisd.components.parser import iter_saxs_rows
+
     records = []
-    for line in lines[1:]:
-        if not line.strip():
-            continue
-        fields = line.split() if beamline else next(csv.reader([line]))
-        tokens = [fields[position].strip() for position in positions]
-        numeric = tuple(float(Decimal(token)) for token in tokens)
-        if numeric != tuple(float(token) for token in tokens):
+    for line, tokens, values_in_scoring_units in iter_saxs_rows(lines, source, q_units):
+        source_q, intensity, uncertainty = map(Decimal, tokens)
+        q_check = float(Fraction(source_q) / 10) if q_units == 'nm' else float(source_q)
+        if values_in_scoring_units != (q_check, float(intensity), float(uncertainty)):
             raise ValueError('Experimental residual source failed numeric parsing.')
-        records.append((numeric, line))
+        records.append((values_in_scoring_units, line))
     selected, start = [], 0
     for observed in zip(q, values, errors):
         for position in range(start, len(records)):
@@ -81,7 +74,9 @@ def experimental_provenance(source, q, values, errors):
                     'only explicitly requested upstream filters apply',
         'row_count': len(selected), 'first_exact_row': selected[0],
         'last_exact_row': selected[-1], 'selected_exact_rows': selected,
-        'source_header': lines[0], 'independent_numeric_check': True,
+        'source_header': lines[0] if lines[0] != records[0][1] else None,
+        'source_q_units': q_units, 'scoring_q_units': 'angstrom',
+        'independent_numeric_check': True,
         }
 
 
@@ -315,9 +310,12 @@ class ResidualReports:
         self.output = Path(output)
         check_residual_output(self.output)
         self.q, self.values, self.errors = [np.asarray(x, float) for x in (q, values, errors)]
-        self.provenance = experimental_provenance(source, self.q, self.values, self.errors)
-        self.label = label or Path(source).stem
         self.settings = settings or {}
+        self.provenance = experimental_provenance(
+            source, self.q, self.values, self.errors,
+            q_units=self.settings.get('saxs_q_units', 'angstrom'),
+            )
+        self.label = label or Path(source).stem
         self.rows = []
         self.posterior_sigmas = {}
         self.output.mkdir(parents=True, exist_ok=True)

@@ -63,10 +63,26 @@ so use fixed amplitude to retain the concentration-matched I(0).
 
 For a SASBDB reference, retain the accession, original scattering file,
 construct and oligomeric state, solution conditions, and q and intensity
-units. X-EISD expects q in inverse ångströms for these SAXS calculations.
-Keep original downloads and record any unit conversion alongside the
-derived input. SASBDB also provides deposited size estimates and, when
-available, a distance distribution and model fit.
+units. Place a byte-for-byte copy of the downloaded curve in the branch input
+directory as ``exp_<accession>.saxs``. X-EISD reads the three-column data
+directly, including the comment headers or ATSAS metadata present in many
+downloads. The custom ``index,value,error`` CSV also works.
+
+Confirm the units of the downloaded file from the deposit or publication.
+The SAXS plot on the SASBDB entry can display different q units from the
+download. For a curve tabulated in inverse nanometers, set
+``"score_args": ["--saxs-q-units", "nm"]`` or append those arguments to a
+branch's existing settings. The default is inverse ångströms. The conversion
+affects q in memory, including the Guinier fit, and keeps the source file,
+intensity and uncertainty intact. Define calculator grids, ``--saxs-qmax``
+and ``guinier_window_Ainv`` in inverse ångströms. The profile grid must
+cover every retained experimental q value.
+
+With ``-pdbs``, native score and optimize match precomputed ``bc_*.saxs``
+and ``bc_*.cs`` entries by exact PDB basename (including ``.pdb``).
+A prediction file can contain a larger pool. Missing or duplicate model
+identities raise an error. Runs using only conformer and residue counts use
+the prediction file's order.
 
 3. Search and rank across ensemble sizes
 ----------------------------------------

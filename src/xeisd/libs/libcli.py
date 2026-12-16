@@ -510,6 +510,25 @@ def add_argument_pepsi_esmodel(parser):
         )
 
 
+def add_argument_saxs_q_units(parser):
+    """Declare the units used in the experimental SAXS file."""
+    parser.add_argument(
+        '--saxs-q-units', choices=('angstrom', 'nm'), default='angstrom',
+        help=(
+            'Units of experimental SAXS q values. Use nm for inverse '
+            'nanometers. The default is inverse Angstroms. Calculator grids '
+            'and q cutoffs always use inverse Angstroms.'
+            ),
+        )
+    parser.add_argument(
+        '--saxs-allow-extrapolation', action='store_true',
+        help=(
+            'Permit linear extrapolation outside the calculated SAXS q range '
+            'for historical reproduction. By default, uncovered points fail.'
+            ),
+        )
+
+
 def add_argument_saxs_qmax(parser):
     """Add an optional experimental SAXS q cutoff."""
     parser.add_argument(

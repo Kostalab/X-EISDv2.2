@@ -13,6 +13,7 @@ import os
 import numpy as np
 import pandas as pd
 import subprocess
+import warnings
 from idpconfgen.libs.libmulticore import pool_function
 
 from xeisd import log
@@ -193,7 +194,8 @@ def _linear_interp_with_extrapolation(x_data, y_data, new_x):
     return interp_y
 
 
-def interpolate_saxs_profiles(exp_idx, bc_idx, bc_values, scale_factor=1.0):
+def interpolate_saxs_profiles(exp_idx, bc_idx, bc_values, scale_factor=1.0,
+                              allow_extrapolation=False):
     """Interpolate back-calculated SAXS profiles onto the experimental q-grid."""
     exp_q = np.asarray(exp_idx, dtype=float)
     bc_q = np.asarray(bc_idx, dtype=float)
@@ -202,15 +204,42 @@ def interpolate_saxs_profiles(exp_idx, bc_idx, bc_values, scale_factor=1.0):
     if bc_array.ndim == 1:
         bc_array = bc_array[np.newaxis, :]
 
-    if bc_array.shape[1] != bc_q.size:
+    if (exp_q.ndim != 1 or not exp_q.size or not np.isfinite(exp_q).all()
+            or bc_q.ndim != 1 or not bc_q.size or not np.isfinite(bc_q).all()):
+        raise ValueError('Experimental and back-calculated SAXS q grids must be finite vectors.')
+    if bc_array.ndim != 2 or not len(bc_array) or bc_array.shape[1] != bc_q.size:
         raise ValueError(
             'Back-calculated SAXS data shape does not match its q-grid length.'
             )
+    if not np.isfinite(bc_array).all():
+        raise ValueError('Back-calculated SAXS intensities must be finite.')
 
-    interpolated = [
-        _linear_interp_with_extrapolation(bc_q, curve, exp_q) * scale_factor
-        for curve in bc_array
-        ]
+    order = np.argsort(bc_q)
+    bc_q = bc_q[order]
+    if np.any(np.diff(bc_q) <= 0):
+        raise ValueError('Back-calculated SAXS q values must be distinct.')
+    lower, upper = exp_q.min(), exp_q.max()
+    outside = (
+        (lower < bc_q[0] and not np.isclose(lower, bc_q[0], rtol=1e-12, atol=1e-14))
+        or (upper > bc_q[-1] and not np.isclose(upper, bc_q[-1], rtol=1e-12, atol=1e-14))
+        )
+    if outside:
+        message = (
+            f'Experimental SAXS q range [{lower:.12g}, {upper:.12g}] exceeds '
+            f'back-calculated coverage [{bc_q[0]:.12g}, {bc_q[-1]:.12g}] Å⁻¹. '
+            'Check --saxs-q-units, the calculator grid or the experimental q window.'
+            )
+        if not allow_extrapolation or bc_q.size < 2:
+            raise ValueError(message)
+        warnings.warn(message + ' Linearly extrapolating as requested.', stacklevel=2)
+        interpolated = [
+            _linear_interp_with_extrapolation(bc_q, curve[order], exp_q) * scale_factor
+            for curve in bc_array
+            ]
+    else:
+        interpolated = [
+            np.interp(exp_q, bc_q, curve[order]) * scale_factor for curve in bc_array
+            ]
 
     return pd.DataFrame(interpolated), exp_q.tolist()
 
@@ -226,20 +255,46 @@ def filter_saxs_frame(frame, qmax=None, rg=None, qrg_max=None):
     return frame.loc[mask].reset_index(drop=True)
 
 
-def parse_saxs_json_to_stack(fpath, sigma):
-    """Parse a SAXS JSON file into a Stack without keeping the `format` row."""
-    with open(fpath, 'r') as f:
-        raw = json.load(f)
+def read_prediction_json(fpath):
+    """Read predictions without silently discarding repeated JSON keys."""
+    def unique_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f'{fpath}: duplicate prediction JSON key {key!r}.')
+            result[key] = value
+        return result
 
-    bc_idx = raw['format']
-    series = []
-    for key, values in raw.items():
-        if key == 'format' or not isinstance(values, list):
-            continue
-        series.append(values)
+    with open(fpath) as stream:
+        return json.load(stream, object_pairs_hook=unique_keys)
 
+
+def order_predictions(predictions, pdb_names, fpath):
+    """Resolve a prediction for each selected PDB in the caller's order."""
+    if pdb_names is None:
+        return predictions.values()
+    if len(pdb_names) != len(set(pdb_names)):
+        raise ValueError('Input PDB basenames must be unique.')
+    by_name = {}
+    for key, value in predictions.items():
+        name = Path(key).name
+        if name in by_name:
+            raise ValueError(f'{fpath}: ambiguous prediction basename {name!r}.')
+        by_name[name] = value
+    missing = [name for name in pdb_names if name not in by_name]
+    if missing:
+        raise ValueError(f'{fpath}: missing predictions for PDBs {", ".join(missing[:8])}.')
+    return [by_name[name] for name in pdb_names]
+
+
+def parse_saxs_json_to_stack(fpath, sigma, pdb_names=None):
+    """Parse and order SAXS JSON profiles, excluding the q-grid entry."""
+    raw = read_prediction_json(fpath)
+    predictions = {key: values for key, values in raw.items()
+                   if key != 'format' and isinstance(values, list)}
+    series = order_predictions(predictions, pdb_names, fpath)
     data = pd.DataFrame(series, dtype=float)
-    return Stack(saxs_name, data, sigma, bc_idx)
+    return Stack(saxs_name, data, sigma, raw['format'])
 
 
 def align_cs_predictions(res_list, predictions, exp_data, chain_mode='first'):
@@ -295,10 +350,9 @@ def align_cs_predictions(res_list, predictions, exp_data, chain_mode='first'):
     return aligned
 
 
-def parse_cs_json_to_frame(fpath, exp_data, chain_mode='first'):
+def parse_cs_json_to_frame(fpath, exp_data, chain_mode='first', pdb_names=None):
     """Parse and align precomputed SPyCi-PDB chemical shifts."""
-    with open(fpath, 'r') as f:
-        raw = json.load(f)
+    raw = read_prediction_json(fpath)
 
     try:
         res_list = raw['format']['res']
@@ -308,9 +362,8 @@ def parse_cs_json_to_frame(fpath, exp_data, chain_mode='first'):
             )
 
     aligned = []
-    for conformer, predictions in raw.items():
-        if conformer == 'format':
-            continue
+    predictions_by_pdb = {key: value for key, value in raw.items() if key != 'format'}
+    for predictions in order_predictions(predictions_by_pdb, pdb_names, fpath):
         aligned.append(
             align_cs_predictions(
                 res_list,

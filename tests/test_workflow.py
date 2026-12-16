@@ -18,8 +18,9 @@ def test_workflow_joint_scoring_and_matched_baseline(tmp_path):
             '  1.00 20.00           C\n' for i in range(1, 4)]
         (pool / name).write_text(''.join(atoms) + 'END\n')
     experiment = data / 'exp_example.saxs'
-    experiment.write_bytes(b'index,value,error\n0.015,1.23456789012345678,0.01\n'
-                           b'0.031,0.78,0.015\n0.06,0.57,0.02\n0.10,0.39,0.03\n')
+    experiment.write_bytes(b'# q in inverse nm\nSample description: synthetic\n'
+                           b'0.15 1.23456789012345678 0.01\n'
+                           b'0.31 0.78 0.015\n0.6 0.57 0.02\n1.0 0.39 0.03\n')
     saxs = dict(zip(names, [[1.25, 0.73, 0.58, 0.39], [1.2, 0.78, 0.54, 0.41],
                            [1.15, 0.81, 0.55, 0.37]]))
     (data / 'bc_example.saxs').write_text(json.dumps({
@@ -35,6 +36,7 @@ def test_workflow_joint_scoring_and_matched_baseline(tmp_path):
         'protein': 'Test protein', 'output': 'results', 'pool': 'pool',
         'ensemble_sizes': [1, 2], 'search': {'epochs': 2, 'exchanges': 3, 'ncores': 1, 'seed': 0},
         'branches': [{'name': 'joint', 'data': 'input',
+                      'score_args': ['--saxs-q-units', 'nm'],
                       'search_args': ['--reweight', '--reweight-driven-swaps'],
                       'guinier_window_Ainv': [0.015, 0.10]}],
         }))
@@ -53,6 +55,10 @@ def test_workflow_joint_scoring_and_matched_baseline(tmp_path):
     members = pd.read_csv(branch / 'winning_members.csv')
     assert len(members) == 3 and set(members.pdb_ca_dmax_A).issubset({2., 4., 6.})
     assert (branch / 'data/exp_example.saxs').read_bytes() == experiment.read_bytes()
+    provenance = json.loads((branch / 'input_provenance.json').read_text())
+    assert provenance['exp_example.saxs']['source_q_units'] == 'nm'
+    assert provenance['exp_example.saxs']['row_count'] == 4
+    assert provenance['exp_example.saxs']['last_exact_row'] == '1.0 0.39 0.03'
     assert (branch / 'experimental_guinier.json').is_file()
     assert (branch / 'total_score_vs_ensemble_size.png').is_file()
     assert (tmp_path / 'results' / 'COMPLETE').is_file()

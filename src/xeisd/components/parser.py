@@ -71,7 +71,10 @@ CUSTOM format:
 """
 import ast
 import copy
+import csv
 import json
+from decimal import Decimal
+from math import isfinite
 
 import pandas as pd
 
@@ -128,33 +131,57 @@ def is_saxs_beamline_header(tokens):
         )
 
 
-def parse_saxs_data(fpath):
-    """Parse NMR STAR format for SAXS data."""
-    index = []
-    value = []
-    error = []
-    
-    with open(fpath) as f:
-        lines = f.readlines()
-        first = lines[0].split(',')
-        if first[0] == exp_idx:
-            raise TypeError
-        
-        for position, line in enumerate(lines):
-            splitted = line.split()
-            if not splitted:
+def iter_saxs_rows(lines, source, q_units='angstrom'):
+    """Yield exact source lines, numeric tokens and values in scoring units."""
+    if q_units not in ('angstrom', 'nm'):
+        raise ValueError("SAXS q units must be 'angstrom' or 'nm'.")
+    sasbdb_metadata = {
+        'sample description', 'parent(s)', 'parent', 'template',
+        'creator', 'creator-version',
+        }
+    positions = None
+    before_data = True
+    for number, line in enumerate(lines, 1):
+        content = line.strip()
+        if not content or content.startswith('#'):
+            continue
+        prefix, colon, _ = content.partition(':')
+        if colon and prefix.strip().lower() in sasbdb_metadata:
+            continue
+        if positions is not None or ',' in content:
+            fields = [field.strip() for field in next(csv.reader([content]))]
+            if before_data and positions is None and {exp_idx, exp_val, exp_err}.issubset(fields):
+                positions = [fields.index(key) for key in (exp_idx, exp_val, exp_err)]
                 continue
-            if position == 0 and is_saxs_beamline_header(splitted):
+        else:
+            fields = content.split()
+            if before_data and (is_saxs_beamline_header(fields)
+                                or [field.lower() for field in fields] in (
+                                    ['q', 'i', 'sigma'], ['q', 'i', 'error'])):
                 continue
-            try:
-                q_value, intensity, uncertainty = map(float, splitted[:3])
-            except (ValueError, IndexError):
-                raise TypeError
-            index.append(q_value)
-            value.append(intensity)
-            error.append(uncertainty)
-    
-    return pd.DataFrame({exp_idx: index, exp_val: value, exp_err: error})
+        try:
+            tokens = tuple(fields[i] for i in (positions or range(3)))
+            q, intensity, uncertainty = map(float, tokens)
+            if q_units == 'nm' and isfinite(q):
+                sign, digits, exponent = Decimal(tokens[0]).as_tuple()
+                q = float(Decimal((sign, digits, exponent - 1)))
+            if q < 0 or not all(map(isfinite, (q, intensity, uncertainty))):
+                raise ValueError
+        except (IndexError, ValueError):
+            raise ValueError(
+                f'{source}:{number}: expected finite SAXS q, intensity and uncertainty.'
+                ) from None
+        before_data = False
+        yield line.rstrip('\r\n'), tokens, (q, intensity, uncertainty)
+    if before_data:
+        raise ValueError(f'{source}: no SAXS data rows found.')
+
+
+def parse_saxs_data(fpath, q_units='angstrom'):
+    """Read SASBDB, beamline or custom SAXS data in inverse Angstroms."""
+    with open(fpath, encoding='utf-8-sig') as stream:
+        values = [values for _, _, values in iter_saxs_rows(stream, fpath, q_units)]
+    return pd.DataFrame(values, columns=(exp_idx, exp_val, exp_err))
 
 
 def parse_cs_data(fpath):
@@ -270,7 +297,7 @@ def parse_bc_errors(fpath):
     return custom_bc_errors
     
 
-def parse_data(filenames, mode, bc_errors=default_bc_errors):
+def parse_data(filenames, mode, bc_errors=default_bc_errors, saxs_q_units='angstrom'):
     """
     Parse all experimental and back-calculated files.
 
@@ -286,6 +313,10 @@ def parse_data(filenames, mode, bc_errors=default_bc_errors):
         - 'exp' = experimental data
         - 'bc' = back-calculated data
         
+    saxs_q_units : str
+        Unit of the experimental q column, 'angstrom' or 'nm'.
+        Parsed q is always in inverse Angstroms.
+
     Returns
     -------
     parsed : dict
@@ -305,7 +336,7 @@ def parse_data(filenames, mode, bc_errors=default_bc_errors):
             # otherwise parse CUSTOM formatting
             try:
                 if module == saxs_name:
-                    data = parse_saxs_data(filenames[module])
+                    data = parse_saxs_data(filenames[module], saxs_q_units)
                 elif module == cs_name:
                     data = parse_cs_data(filenames[module])
                 elif module == fret_name:
@@ -325,20 +356,11 @@ def parse_data(filenames, mode, bc_errors=default_bc_errors):
                         Stack(module, pd.read_csv(filenames[module], delimiter=',', float_precision='round_trip'), None, None)  # noqa: E501
                     continue
             except TypeError:
-                if module == saxs_name:
-                    data = pd.read_csv(
-                        filenames[module], delimiter=',',
-                        float_precision='round_trip',
-                        )
-                    data.columns = [
-                        str(column).strip() for column in data.columns
-                        ]
-                else:
-                    data = pd.read_csv(
-                        filenames[module], delimiter=',',
-                        float_precision='round_trip',
-                        )
-                     
+                data = pd.read_csv(
+                    filenames[module], delimiter=',',
+                    float_precision='round_trip',
+                    )
+
             parsed[module] = Stack(module, data, None, None)
             
     # Parse back calculated data

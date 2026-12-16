@@ -56,9 +56,12 @@ to its JSON file. Example::
     }
 
 Experimental custom CSV files retain their original numeric tokens and are
-read with checked float64 conversion. SAXS needs ``index,value,error``; CS
-also needs ``resnum,atomname``. NPZ profile files contain ``names,profiles``
-and SAXS ``q``. Regular ``bc_*.saxs`` and ``bc_*.cs`` JSON files also work.
+read with checked float64 conversion. SAXS accepts ``index,value,error``
+CSV and three-column SASBDB downloads. Set ``experiments.saxs.q_units``
+to ``"nm"`` for q tabulated in inverse nanometers. The default is
+``"angstrom"``; calculated grids always use inverse ångströms. CS CSV also
+needs ``resnum,atomname``. NPZ profile files contain ``names,profiles`` and
+SAXS ``q``. Regular ``bc_*.saxs`` and ``bc_*.cs`` JSON files also work.
 The config keeps the measurement files, back-calculations, and optional
 covariance sources together for reproducibility.
 CS JSON supports explicit ``chain_mode`` (``first`` or ``mean-equivalent``).
@@ -66,7 +69,8 @@ Conformer identities must agree across blocks; row ordering is aligned by
 name. No extrapolation or silent missing-observation filtering is allowed.
 
 Covariance NPZ files contain ``covariance``, ``observation_ids``, and
-``experimental_sha256``. Observation order and source hashes must match.
+``experimental_sha256``. Observation order and source hashes must match. SAXS observation IDs use
+the source q tokens, with a `` nm^-1`` suffix for nm-unit input.
 A missing empirical covariance supports constant diagonal models only.
 The current engine has SAXS and CS adapters; other experimental types fail
 explicitly rather than silently imposing an inappropriate error model.

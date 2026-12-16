@@ -102,6 +102,16 @@ Both ``xeisd optimize`` and ``xeisd score`` now support:
     Optional qRg cutoff. Experimental SAXS points are filtered to keep only
     points satisfying ``q * Rg <= saxs_qrg_max`` before interpolation and scoring.
 
+``--saxs-q-units {angstrom,nm}``
+    Declare the q units in the experimental file. The default is inverse
+    ångströms. Use ``nm`` for inverse nanometers. Conversion to inverse
+    ångströms occurs in memory; intensities and uncertainties stay in the
+    supplied units. Calculator grids and q cutoffs use inverse ångströms.
+
+``--saxs-allow-extrapolation``
+    Reproduce historical linear extrapolation with a warning. By default,
+    every retained experimental point must lie inside the calculated grid.
+
 ``--saxs-qmax``
     Optional absolute q cutoff in inverse angstroms. Experimental points above
     this value are removed before interpolation and automatic ``--ns`` and
@@ -162,7 +172,7 @@ correction enabled).
 ``--saxs-pointwise-correction {on,off}``
     ``on`` applies the existing X-EISD pointwise nuisance correction after
     amplitude alignment. ``off`` omits the nuisance term and gives the
-    experimental-error-only control; it is allowed only with ``ls-aligned``.
+    experimental-error-only control with either amplitude mode.
 
 For normalized weights :math:`\sum_i w_i=1`, the implementation first forms
 

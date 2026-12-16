@@ -5,6 +5,9 @@ Changelog
 Unreleased
 ------------------------------------------------------------
 
+* Read SASBDB SAXS curves directly, accept explicit experimental q units,
+  and check calculated q coverage before scoring. Match precomputed SAXS
+  and chemical shifts to the selected PDB basenames in score and optimize.
 * Build score and optimize help without importing scientific libraries.
   Load SPyCi-PDB calculators only for the requested live back-calculations.
 * Add a JSON-configured workflow for an IDPConformerGenerator pool,

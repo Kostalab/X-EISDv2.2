@@ -13,7 +13,7 @@ from scipy.spatial.distance import pdist
 
 from xeisd.components import eisd_modules, parse_mode_exp
 from xeisd.components.covariance import sha256_file, write_json
-from xeisd.components.parser import parse_data
+from xeisd.components.parser import iter_saxs_rows, parse_data
 
 
 def _run(command, directory, commands):
@@ -259,7 +259,6 @@ def run_study(config, output=None):
         if backend not in ('crysol', 'pepsi', 'precomputed'):
             raise ValueError(f'Unknown SAXS backend {backend!r}.')
         inputs = _stage_inputs((base / branch['data']).resolve(), data, backend, names)
-        write_json(output_branch / 'input_provenance.json', inputs)
         for filename, record in inputs.items():
             if filename.startswith('exp_'):
                 experimental_sources.append((Path(record['source']), record['sha256']))
@@ -280,6 +279,15 @@ def run_study(config, output=None):
         if backend in ('crysol', 'pepsi'):
             base_command.extend(['--saxs-backend', backend])
         settings = _search_settings(base_command, options, search_options)
+        for filename, record in inputs.items():
+            if filename.startswith('exp_') and filename.endswith('.saxs'):
+                with (data / filename).open(encoding='utf-8-sig') as stream:
+                    rows = [line for line, _, _ in iter_saxs_rows(
+                        stream, data / filename, settings.saxs_q_units)]
+                record.update(row_count=len(rows), first_exact_row=rows[0],
+                              last_exact_row=rows[-1], source_q_units=settings.saxs_q_units,
+                              scoring_q_units='angstrom')
+        write_json(output_branch / 'input_provenance.json', inputs)
         weighted = ranking == 'weighted' or (ranking == 'search' and settings.reweight_driven_swaps)
         summary_rows, geometry = [], []
         profiles = None
@@ -288,7 +296,10 @@ def run_study(config, output=None):
             experimental = next(data.glob('exp_*.saxs'), None)
             if experimental is None or len(window) != 2 or not 0 <= window[0] < window[1]:
                 raise ValueError('Guinier fitting needs experimental SAXS and an increasing q interval.')
-            parsed, _ = parse_data({'saxs': experimental}, parse_mode_exp)
+            parsed, _ = parse_data(
+                {'saxs': experimental}, parse_mode_exp,
+                saxs_q_units=settings.saxs_q_units,
+                )
             observed = parsed['saxs'].data
             write_json(output_branch / 'experimental_guinier.json',
                        _guinier(observed['index'].to_numpy(), observed['value'].to_numpy(),

@@ -189,3 +189,63 @@ def test_cli_accepts_pepsi_and_saxs_controls(parser, required):
     assert args.pepsi_bulk_sld == pytest.approx(3.45)
     assert args.pepsi_ncoeff == 100
     assert args.pepsi_esmodel == 0
+
+
+def test_sasbdb_metadata_and_q_units_preserve_source(tmp_path):
+    from xeisd.components.parser import parse_saxs_data
+    from xeisd.components.saxs_residuals import experimental_provenance
+
+    path = tmp_path / 'exp_reference.saxs'
+    exact = '  1.234567890123456789012345678901e-1  -0.0312345678901234567  0.0020000'
+    source = (
+        '# instrument header\r\nSample description: test\r\nParent(s): test.dat\r\n'
+        + exact + '\r\n 0.2  0.01  0.003000\r\ncreator: datcombine\r\n'
+        ).encode()
+    path.write_bytes(source)
+
+    frame = parse_saxs_data(path, q_units='nm')
+    assert frame.iloc[0].tolist() == [
+        float('1.234567890123456789012345678901e-2'),
+        float('-0.0312345678901234567'), float('0.0020000'),
+        ]
+    report = experimental_provenance(path, frame[exp_idx], frame[exp_val],
+                                     frame[exp_err], q_units='nm')
+    assert report['first_exact_row'] == exact
+    assert report['row_count'] == 2
+    assert report['source_q_units'] == 'nm'
+    assert path.read_bytes() == source
+
+    path.write_bytes(source + b'0.3  bad  0.01\n')
+    with pytest.raises(ValueError, match=r':7: expected finite SAXS'):
+        parse_saxs_data(path)
+
+
+def test_saxs_requires_back_calculated_q_coverage():
+    from xeisd.components.helper import interpolate_saxs_profiles
+
+    with pytest.raises(ValueError, match=r'\[0, 0\.3\].*\[0\.1, 0\.2\]'):
+        interpolate_saxs_profiles([0, 0.3], [0.2, 0.1], [2, 1])
+    with pytest.warns(UserWarning, match='Linearly extrapolating'):
+        frame, _ = interpolate_saxs_profiles(
+            [0, 0.3], [0.2, 0.1], [2, 1], allow_extrapolation=True,
+            )
+    np.testing.assert_allclose(frame.iloc[0], [0, 3])
+
+
+def test_precomputed_predictions_match_pdb_names(tmp_path):
+    from xeisd.components.helper import parse_cs_json_to_frame, parse_saxs_json_to_stack
+
+    saxs, cs = tmp_path / 'bc_example.saxs', tmp_path / 'bc_example.cs'
+    saxs.write_text('{"format":[0.1],"folder/model2.pdb":[2],"model1.pdb":[1]}')
+    cs.write_text('{"format":{"res":[1]},"model2.pdb":{"CA":[52]},"model1.pdb":{"CA":[51]}}')
+    selected = ['model1.pdb', 'model2.pdb']
+    experiment = pd.DataFrame({'resnum': [1], 'atomname': ['CA']})
+    assert parse_saxs_json_to_stack(saxs, 0.006, selected).data[0].tolist() == [1, 2]
+    assert parse_cs_json_to_frame(cs, experiment, pdb_names=selected)[0].tolist() == [51, 52]
+    with pytest.raises(ValueError, match='missing predictions for PDBs model3.pdb'):
+        parse_saxs_json_to_stack(saxs, 0.006, ['model3.pdb'])
+    with pytest.raises(ValueError, match='basenames must be unique'):
+        parse_cs_json_to_frame(cs, experiment, pdb_names=['model1.pdb', 'model1.pdb'])
+    saxs.write_text('{"format":[0.1],"model1.pdb":[2],"model1.pdb":[1]}')
+    with pytest.raises(ValueError, match='duplicate prediction JSON key'):
+        parse_saxs_json_to_stack(saxs, 0.006, selected)

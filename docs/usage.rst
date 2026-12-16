@@ -211,7 +211,7 @@ reweight-driven searches.
 :math:`\delta(q)` model to :math:`\alpha B_{\mathrm{ens}}`. Use
 ``--saxs-pointwise-correction off`` for the experimental-error-only control,
 whose ordering matches ascending ``saxs_ls_chi2``. Correction-off omits the
-nuisance variable entirely and is available only in LS-aligned mode. With the
+nuisance variable entirely and works with either amplitude mode. With the
 correction on, ``-ce saxs:VALUE`` supplies the positive finite ``sigma_bc``.
 
 Example::
@@ -616,8 +616,10 @@ When to change the defaults
 ``--smax`` (maximum q)
     Set this to match or slightly exceed the highest q-value in your
     experimental data.  If your experimental SAXS file extends to q = 0.8 Å⁻¹
-    but ``--smax`` is only 0.5, the interpolation will have to extrapolate
-    (a warning is printed).  Setting ``--smax 0.85`` avoids that.
+    but the calculated grid stops at 0.5 Å⁻¹, scoring raises a coverage
+    error. Regenerate the profile with a larger ``--smax`` or select a
+    justified experimental window. For historical comparisons,
+    ``--saxs-allow-extrapolation`` restores linear extrapolation with a warning.
 
 ``--dro`` (hydration shell contrast)
     The default 0.03 works for most globular proteins.  IDPs with more solvent
