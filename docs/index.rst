@@ -8,9 +8,11 @@ Contents
    readme
    installation
    usage
+   methods
    workflow
    residuals
    covariance
+   validation
    contributing
    changelog
    AUTHORS

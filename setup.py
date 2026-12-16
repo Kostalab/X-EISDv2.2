@@ -40,9 +40,10 @@ setup(
     description='Score and optimize protein ensembles against experimental observables with X-EISD.',
     long_description=long_description,
     long_description_content_type='text/x-rst',
-    license='Apache 2.0 License',
+    license='University of California research and educational license',
     author='Zi Hao Liu',
     author_email='nemo.liu@sickkids.ca',
+    maintainer='Kosta Vlasakakis',
     url='https://github.com/THGLab/X-EISDv2',
     packages=find_packages('src'),
     package_dir={'': 'src'},
@@ -53,7 +54,6 @@ setup(
         # complete classifier list:
         # http://pypi.python.org/pypi?%3Aaction=list_classifiers
         'Development Status :: 4 - Beta',
-        'License :: OSI Approved :: Apache 2.0 License',
         'Intended Audience :: Science/Research',
         'Natural Language :: English',
         'Operating System :: POSIX',
@@ -65,11 +65,8 @@ setup(
         'Topic :: Scientific/Engineering :: Bio-Informatics',
         ],
     project_urls={
-        'webpage': 'https://github.com/THGLab/X-EISDv2',
-        'Documentation': 'https://X-EISDv2.readthedocs.io/en/latest/',
-        'Changelog': 'https://github.com/THGLab/X-EISDv2/blob/master/CHANGELOG.rst',
-        'Issue Tracker': 'https://github.com/THGLab/X-EISDv2/issues',
-        'Discussion Forum': 'https://github.com/THGLab/X-EISDv2/discussions',
+        'Upstream source': 'https://github.com/THGLab/X-EISDv2',
+        'Original X-EISD publication': 'https://doi.org/10.1038/s42004-020-0323-0',
         },
     keywords=[
         'xeisd', 'bayesian statistics', 'reweighting', 'disordered proteins',

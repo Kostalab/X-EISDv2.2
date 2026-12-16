@@ -39,3 +39,6 @@ Run the integration tests with the patched environment after installing
 ``pytest``::
 
     python -m pytest /path/to/X-EISDv2.2/integrations/test_cli_ldrs_csss.py
+
+The optional patch modifies upstream IDPConformerGenerator code under its
+Apache 2.0 terms. See `the upstream license copy <LICENSE-IDPConformerGenerator>`__.

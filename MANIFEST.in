@@ -1,13 +1,15 @@
 graft docs
 graft src
-include examples/*.json
+recursive-include examples *.json *.rst *.pdb *.saxs *.cs
 include integrations/*.rst
 include integrations/*.patch
+include integrations/LICENSE-IDPConformerGenerator
 include integrations/test_cli_ldrs_csss.py
 
 include *.rst
 include *.yml
 include LICENSE
+include CITATION.cff
 include requirements.txt
 include CODE_OF_CONDUCT.md
 

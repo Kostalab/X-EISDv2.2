@@ -1,0 +1,54 @@
+cff-version: 1.2.0
+message: "Cite this software for the v2.2 implementation and the preferred reference for the original X-EISD method."
+title: "X-EISDv2.2"
+type: software
+version: "2.2.3"
+authors:
+  - family-names: Vlasakakis
+    given-names: Kosta
+    orcid: "https://orcid.org/0000-0003-3693-6671"
+preferred-citation:
+  type: article
+  title: "Extended experimental inferential structure determination method in determining the structural ensembles of disordered protein states"
+  authors:
+    - family-names: Lincoff
+      given-names: James
+    - family-names: Haghighatlari
+      given-names: Mojtaba
+    - family-names: Krzeminski
+      given-names: Mickael
+    - family-names: Teixeira
+      given-names: "João M. C."
+    - family-names: Gomes
+      given-names: "Gregory-Neal W."
+    - family-names: Gradinaru
+      given-names: "Claudiu C."
+    - family-names: Forman-Kay
+      given-names: "Julie D."
+    - family-names: Head-Gordon
+      given-names: Teresa
+  journal: "Communications Chemistry"
+  year: 2020
+  volume: 3
+  doi: "10.1038/s42004-020-0323-0"
+references:
+  - type: software
+    title: "X-EISDv2"
+    authors:
+      - family-names: Liu
+        given-names: Zi Hao
+    repository-code: "https://github.com/THGLab/X-EISDv2"
+  - type: article
+    title: "Experimental Inferential Structure Determination of Ensembles for Intrinsically Disordered Proteins"
+    authors:
+      - family-names: Brookes
+        given-names: "David H."
+      - family-names: Head-Gordon
+        given-names: Teresa
+    journal: "Journal of the American Chemical Society"
+    year: 2016
+    volume: 138
+    issue: 13
+    start: 4530
+    end: 4538
+    doi: "10.1021/jacs.6b00351"

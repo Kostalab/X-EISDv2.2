@@ -2,8 +2,12 @@
 Changelog
 =========
 
-Unreleased
+2.2.3
 ------------------------------------------------------------
+
+* Prepare the stable release with a reproducible synthetic workflow, branch
+  documentation, automated tests, and academic citation metadata. Correct the
+  distribution metadata to reflect the existing Regents license.
 
 * Build score and optimize help without importing scientific libraries.
   Load SPyCi-PDB calculators only for the requested live back-calculations.
