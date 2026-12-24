@@ -1,0 +1,23 @@
+{
+  "protein": "Synthetic three-residue peptide (SAXS only)",
+  "output": "saxs_results",
+  "pool": "pool",
+  "expected_pool_count": 3,
+  "ensemble_sizes": [
+    1,
+    2
+  ],
+  "search": {
+    "epochs": 4,
+    "exchanges": 8,
+    "ncores": 1,
+    "seed": 0
+  },
+  "branches": [
+    {
+      "name": "saxs",
+      "data": "data_saxs",
+      "saxs_backend": "precomputed"
+    }
+  ]
+}

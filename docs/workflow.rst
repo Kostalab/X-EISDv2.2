@@ -1,7 +1,13 @@
 From a conformer library to an ensemble-size comparison
 ========================================================
 
-Copy ``examples/study.json`` into your study directory and edit the paths,
+First complete the `hands-on precomputed-data tutorial <../examples/toy/README.rst>`__:
+it compares SAXS and chemical shifts, then adapts the study to SAXS alone
+in a separate project directory. No external calculators are required for
+that exercise.
+
+For live conformer generation and back-calculation, copy
+``examples/study.json`` into your study directory and edit the paths,
 protein label, search settings, and branches. Paths in the config resolve
 relative to the config file. After installing X-EISD, run::
 

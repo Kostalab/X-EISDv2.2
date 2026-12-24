@@ -10,9 +10,14 @@ From an installed source checkout::
     python -m pytest tests
     xeisd workflow examples/toy/study.json --output toy_results
 
-GitHub Actions installs the package and runs the suite and synthetic
-quick start on Python 3.9 and 3.10 using Ubuntu 24.04 runners and the
-compatible build-tool installation documented in :doc:`installation`. The tests cover likelihood calculations,
+GitHub Actions creates fresh virtual environments and runs the suite and synthetic
+quick start on Python 3.9, 3.10, 3.12 and 3.13 using Ubuntu 24.04 runners and
+the compatible build-tool installation documented in :doc:`installation`.
+The workflow also copies the tutorial outside the checkout and runs a
+SAXS-only adaptation without changing the software. The Python 3.10 job
+verifies an editable install and builds the documentation.
+See the `repository's Actions results <https://github.com/Kostalab/X-EISDv2.2/actions>`__
+for the status of the current commit. The tests cover likelihood calculations,
 input precision, ensemble averaging, weight and score consistency, residual
 reports, and matched single-conformer references. The synthetic fixture
 uses predetermined measurements, predictions and model identities.

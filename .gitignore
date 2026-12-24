@@ -119,3 +119,8 @@ venv.bak/
 *.rpr_on_crash
 xeisd.version
 results/
+
+# Bundled tutorial outputs
+/toy_score.json
+/toy_results/
+/toy_development_results/
