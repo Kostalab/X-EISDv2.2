@@ -1,12 +1,16 @@
 cff-version: 1.2.0
-message: "Cite this software for the v2.2 implementation and the preferred reference for the original X-EISD method."
+message: "Cite this software (Vlasakakis: v2.2 extensions; Liu: upstream X-EISDv2 implementation), the preferred X-EISD reference, and the original EISD and relevant calculator publications listed in docs/AUTHORS.rst."
 title: "X-EISDv2.2"
 type: software
 version: "2.2.3"
+repository-code: "https://github.com/Kostalab/X-EISDv2.2"
 authors:
   - family-names: Vlasakakis
     given-names: Kosta
     orcid: "https://orcid.org/0000-0003-3693-6671"
+  - family-names: Liu
+    given-names: Zi Hao
+    orcid: "https://orcid.org/0000-0002-8357-8507"
 preferred-citation:
   type: article
   title: "Extended experimental inferential structure determination method in determining the structural ensembles of disordered protein states"
