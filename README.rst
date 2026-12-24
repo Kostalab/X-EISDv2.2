@@ -1,6 +1,12 @@
 X-EISDv2.2
 ==========
 
+A research extension of `THGLab/X-EISDv2 <https://github.com/THGLab/X-EISDv2>`__,
+originally authored by Zi Hao (Nemo) Liu, with v2.2 extensions developed and
+maintained by Kostantinos (Kosta) Vlasakakis at Old Dominion University.
+The underlying EISD and X-EISD methods remain the work of their original
+published authors. See `full authorship and acknowledgments <docs/AUTHORS.rst>`__.
+
 X-EISD (Extended Experimental Inferential Structure Determination) scores
 candidate protein ensembles against solution experiments. For flexible proteins
 and intrinsically disordered regions, measurements often reflect a population
@@ -99,11 +105,15 @@ Run ``python -m pip install pytest`` and ``python -m pytest tests`` from the
 checkout. The `validation guide <docs/validation.rst>`__ explains what these
 checks establish and how to reproduce the quick start.
 
-Kosta Vlasakakis developed the v2.2 extensions. The upstream implementation
-credits Zi Hao Liu. Cite `Lincoff et al. (2020) <https://doi.org/10.1038/s42004-020-0323-0>`__
+Cite this version for the v2.2 software extensions, credit Zi Hao Liu and the
+upstream X-EISDv2 contributors for the inherited implementation, and cite `Lincoff et al. (2020) <https://doi.org/10.1038/s42004-020-0323-0>`__
 for X-EISD and `Brookes and Head-Gordon (2016) <https://doi.org/10.1021/jacs.6b00351>`__
-for EISD. See `authors <docs/AUTHORS.rst>`__ and
-`CITATION.cff <CITATION.cff>`__ for the full attribution.
+for EISD. When using IDPConformerGenerator, LDRS, SPyCi-PDB, CRYSOL,
+Pepsi-SAXS, UCBShift or other calculators, cite the corresponding publications
+listed in `authors and attribution <docs/AUTHORS.rst>`__. See
+`CITATION.cff <CITATION.cff>`__ for machine-readable citation metadata.
+The upstream July 2026 initial-index fix is documented in
+`PR #22 <https://github.com/THGLab/X-EISDv2/pull/22>`__.
 The `Regents of the University of California license <LICENSE>`__ governs
 copying, modification and redistribution for educational, research and
 not-for-profit purposes.
