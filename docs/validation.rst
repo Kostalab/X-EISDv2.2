@@ -11,7 +11,8 @@ From an installed source checkout::
     xeisd workflow examples/toy/study.json --output toy_results
 
 GitHub Actions installs the package and runs the suite and synthetic
-quick start on Python 3.9 and 3.10. The tests cover likelihood calculations,
+quick start on Python 3.9 and 3.10 using Ubuntu 24.04 runners and the
+compatible build-tool installation documented in :doc:`installation`. The tests cover likelihood calculations,
 input precision, ensemble averaging, weight and score consistency, residual
 reports, and matched single-conformer references. The synthetic fixture
 uses predetermined measurements, predictions and model identities.

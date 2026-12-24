@@ -28,7 +28,12 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             setup.py
-      - run: python -m pip install . pytest
+      - name: Install compatible build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "setuptools>=70,<80" wheel "pybind11>=2.13.6,<3"
+      - name: Install X-EISD and test dependencies
+        run: python -m pip install --no-build-isolation . pytest
       - run: python -m pytest tests
       - name: Run the quick start using the installed CLI
         run: |

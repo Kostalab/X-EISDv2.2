@@ -37,11 +37,14 @@ From this checkout, with Python 3.10 and a C++ compiler::
     python3.10 -m venv .venv
     source .venv/bin/activate
     python -m pip install --upgrade pip
-    python -m pip install .
+    python -m pip install "setuptools>=70,<80" wheel "pybind11>=2.13.6,<3"
+    python -m pip install --no-build-isolation .
     xeisd --version
     xeisd score -pdbs examples/toy/pool -df examples/toy/data -o toy_score.json
     xeisd workflow examples/toy/study.json --output toy_results
 
+The build-tool step avoids the older pybind11 build pin in the upstream
+IDPConformerGenerator revision when using a recent C++ compiler.
 The example uses synthetic SAXS and chemical shifts with precomputed
 predictions, so it runs without third-party calculator executables. Inspect
 ``toy_results/joint/ensemble_sizes.csv``, ``winning_members.csv`` and

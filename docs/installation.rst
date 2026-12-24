@@ -15,11 +15,16 @@ From the cloned checkout, create and activate a Python 3.10 environment::
     python3.10 -m venv .venv
     source .venv/bin/activate
     python -m pip install --upgrade pip
-    python -m pip install .
+    python -m pip install "setuptools>=70,<80" wheel "pybind11>=2.13.6,<3"
+    python -m pip install --no-build-isolation .
     xeisd --version
 
 In tcsh, activate it with ``source .venv/bin/activate.csh``. For development,
-use ``python -m pip install -e .``.
+use ``python -m pip install --no-build-isolation -e .`` after installing the
+build tools above. The pinned IDPConformerGenerator source declares
+pybind11 2.6.x for its isolated build; that older version can fail on recent
+C++ compilers. The explicit build-tool installation and ``--no-build-isolation``
+use a compatible version without modifying the upstream source.
 
 Install with Python 3.13
 ------------------------
@@ -41,7 +46,8 @@ From the same checkout, create the supplied environment and install the package:
 
     conda env create -f requirements.yml
     conda activate xeisd
-    python -m pip install .
+    python -m pip install "setuptools>=70,<80" wheel "pybind11>=2.13.6,<3"
+    python -m pip install --no-build-isolation .
     xeisd --version
 
 Scoring and optional back-calculators
